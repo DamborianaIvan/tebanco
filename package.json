@@ -1,0 +1,11 @@
+{
+  "name": "tebanco",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "workspaces": ["backend", "panel"],
+  "scripts": {
+    "build": "npm run build -w panel",
+    "test": "node --test"
+  }
+}

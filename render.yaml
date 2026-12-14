@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: tebanco-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start -w backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.x
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_DB
+        value: tebanco
+      - key: MONGODB_URI
+        sync: false
+      - key: PANEL_ORIGIN
+        sync: false
+      - key: BANCA_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
