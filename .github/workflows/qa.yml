@@ -9,11 +9,6 @@ jobs:
         image: mongo:8.0
         ports:
           - 27017:27017
-        options: >-
-          --health-cmd 'mongosh --quiet --eval "db.adminCommand({ping:1}).ok"'
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       TEST_MONGODB_URI: mongodb://127.0.0.1:27017
     steps:
@@ -23,5 +18,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Esperar a MongoDB
+        env:
+          MONGO_CONTAINER: ${{ job.services.mongo.id }}
+        run: |
+          for attempt in {1..30}; do
+            if docker exec "$MONGO_CONTAINER" mongosh --quiet --eval 'quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$MONGO_CONTAINER"
+          exit 1
       - run: npm test
       - run: npm run build
