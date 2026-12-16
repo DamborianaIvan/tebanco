@@ -19,7 +19,7 @@ cp backend/.env.example backend/.env
 cp panel/.env.example panel/.env
 ```
 
-Completá `BANCA_PASSWORD` y `JWT_SECRET` en `backend/.env` y verificá que la URI apunte a MongoDB local o a una base de desarrollo de Atlas. Generá valores independientes, por ejemplo con `openssl rand -hex 32`.
+En `backend/.env`, completá `BANCA_PASSWORD` con una contraseña para el panel de entre 8 y 256 caracteres y `JWT_SECRET` con un secreto independiente de al menos 32 caracteres. Podés generar el secreto con `openssl rand -hex 32`. Verificá que `MONGODB_URI` apunte a MongoDB local o a una base de desarrollo de Atlas.
 
 En dos terminales, desde la raíz:
 
