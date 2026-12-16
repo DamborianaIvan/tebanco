@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { STAKE, LEGACY_STAKE, calculatedPrizes, elapsed, goodInt, localDate, upgrade, valid, validLegacy } from '../../../shared/ledger.js';
+import { LEGACY_STAKE, calculatedPrizes, elapsed, goodInt, localDate, stakeOf, upgrade, valid, validLegacy } from '../../../shared/ledger.js';
 import { cents, duration, signed, usd } from '../lib/format.js';
 import { exportCsv } from '../lib/exports.js';
 
@@ -12,25 +12,26 @@ function Amount({ name, label, initial, min = 0, help }) {
   </label>;
 }
 
-function EntryFields({ type, timing, record }) {
+function EntryFields({ type, timing, record, stake }) {
   const movement = type === 'movement';
   const [preview, setPreview] = useState(() => record?.games ? {
-    games: record.games, prizes: record.prizes
+    games: record.games, prizes: record.prizes, stake
   } : null);
 
   function updatePreview(event) {
-    if (movement || !['games', 'closing', 'cashFlow', 'bonuses', 'prizes'].includes(event.target.name)) return;
+    if (movement || !['stake', 'games', 'closing', 'cashFlow', 'bonuses', 'prizes'].includes(event.target.name)) return;
     const fields = new FormData(event.target.form);
     const games = Number(fields.get('games'));
+    const entryStake = timing ? stake : cents(fields.get('stake'));
     const closing = fields.get('closing');
     const prizes = timing
-      ? closing === '' ? null : calculatedPrizes({ ...timing, closing: cents(closing), cashFlow: cents(fields.get('cashFlow')) }, games, cents(fields.get('bonuses')))
+      ? closing === '' ? null : calculatedPrizes({ ...timing, closing: cents(closing), cashFlow: cents(fields.get('cashFlow')) }, games, cents(fields.get('bonuses')), entryStake)
       : cents(fields.get('prizes'));
-    setPreview(goodInt(games, 1, 10000) ? { games, prizes } : null);
+    setPreview(goodInt(games, 1, 10000) && goodInt(entryStake, 1) ? { games, prizes, stake: entryStake } : null);
   }
 
   return <>
-    {timing && <p className="muted">Apertura {usd(timing.opening)} · Duración {duration(elapsed(timing.startedAt, timing.endedAt))}</p>}
+    {timing && <p className="muted">Entrada {usd(stake)} · Apertura {usd(timing.opening)} · Duración {duration(elapsed(timing.startedAt, timing.endedAt))}</p>}
     <div className="fields" onInput={updatePreview}>
       {!timing && <label>Fecha<input type="date" name="date" defaultValue={record?.date ?? localDate()} required/></label>}
       {movement ? <>
@@ -44,6 +45,7 @@ function EntryFields({ type, timing, record }) {
           <Amount name="closing" label="Saldo final en PokerStars (USD)" initial={timing.closing === undefined ? undefined : timing.closing / 100}/>
           <Amount name="cashFlow" label="Depósitos menos retiros (USD)" initial={(timing.cashFlow ?? 0) / 100} min={-maxUsd} help="Ingresá un importe negativo para un retiro. Registrá estos movimientos una sola vez, acá."/>
         </> : <>
+          <Amount name="stake" label="Stake de la sesión (USD)" initial={stake / 100} min={0.01}/>
           <label>Minutos jugados<input name="minutes" type="number" min={1} max={1440} defaultValue={record?.minutes} required/></label>
           <Amount name="prizes" label="Premios brutos (USD)" initial={(record?.prizes ?? 0) / 100}/>
         </>}
@@ -52,14 +54,14 @@ function EntryFields({ type, timing, record }) {
       <label className="full">Notas o manos para revisar<textarea name="notes" rows={3} maxLength={1200} defaultValue={record?.notes}/></label>
     </div>
     {preview && <p className="muted">
-      Entradas {usd(preview.games * STAKE)}
-      {preview.prizes !== null && <> · Resultado de juego {signed(preview.prizes - preview.games * STAKE)}</>}
+      Entradas {usd(preview.games * preview.stake)}
+      {preview.prizes !== null && <> · Resultado de juego {signed(preview.prizes - preview.games * preview.stake)}</>}
       {timing && preview.prizes !== null && <> · Premios calculados {usd(preview.prizes)}</>}
     </p>}
   </>;
 }
 
-function saveEntry(fields, { type, timing, record }, ledger) {
+function saveEntry(fields, { type, timing, record }, ledger, stake) {
   const sessionTiming = record?.timing ?? timing;
   const base = {
     id: record?.id ?? globalThis.crypto.randomUUID(),
@@ -72,10 +74,11 @@ function saveEntry(fields, { type, timing, record }, ledger) {
   } else {
     const games = Number(fields.get('games'));
     const bonuses = cents(fields.get('bonuses'));
-    const session = { ...base, type: 'session', games, bonuses };
+    const session = { ...base, type: 'session', games, bonuses, stake: sessionTiming ? stake : cents(fields.get('stake')) };
     if (sessionTiming) {
-      const timing = { ...sessionTiming, closing: cents(fields.get('closing')), cashFlow: cents(fields.get('cashFlow')) };
-      const prizes = calculatedPrizes(timing, games, bonuses);
+      const { startedAt, endedAt, opening } = sessionTiming;
+      const timing = { startedAt, endedAt, opening, closing: cents(fields.get('closing')), cashFlow: cents(fields.get('cashFlow')) };
+      const prizes = calculatedPrizes(timing, games, bonuses, session.stake);
       if (prizes < 0) throw new Error('Los saldos y movimientos implican premios negativos. Revisá las partidas, los bonos y los importes.');
       entry = { ...session, timing, prizes };
     } else {
@@ -98,6 +101,8 @@ export function LedgerDialog({ dialog, ledger, balance, busy, stale, apply, dism
   const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
   const { kind, type, timing, record } = dialog;
+  const currentStake = stakeOf(ledger);
+  const entryStake = stakeOf(record ?? timing ?? ledger);
   const settings = kind === 'settings';
   const entry = kind === 'entry';
   const destructive = kind === 'delete' || kind === 'discard';
@@ -117,17 +122,18 @@ export function LedgerDialog({ dialog, ledger, balance, busy, stale, apply, dism
     const fields = new FormData(event.currentTarget);
     setError('');
     try {
-      if (entry) await apply(...saveEntry(fields, dialog, ledger));
+      if (entry) await apply(...saveEntry(fields, dialog, ledger, entryStake));
       if (kind === 'start') {
-        await apply({ ...ledger, active: { startedAt: Date.now(), opening: cents(fields.get('opening')) } }, 'Sesión iniciada.');
+        await apply({ ...ledger, active: { startedAt: Date.now(), opening: cents(fields.get('opening')), stake: currentStake } }, 'Sesión iniciada.');
       }
       if (kind === 'discard') await apply({ ...ledger, active: null }, 'Sesión descartada.');
       if (kind === 'delete') await apply({ ...ledger, records: ledger.records.filter(item => item.id !== record.id) }, 'Registro borrado.');
       if (settings) {
         const start = cents(fields.get('start'));
         const limit = cents(fields.get('limit'));
+        const stake = cents(fields.get('stake'));
         if (limit > start) throw new Error('El límite de pérdida debe ser igual o menor que la banca inicial.');
-        await apply({ ...ledger, start, limit }, 'Configuración guardada.');
+        await apply({ ...ledger, start, limit, stake }, 'Configuración guardada.');
       }
     } catch (failure) {
       setError(failure.message);
@@ -169,8 +175,9 @@ export function LedgerDialog({ dialog, ledger, balance, busy, stale, apply, dism
     <h2 id="dialog-title">{title}</h2>
     <form onSubmit={onSubmit}>
       <fieldset disabled={blocked} className="dialog-body">
-        {entry && <EntryFields type={type} timing={record?.timing ?? timing} record={record}/>}
+        {entry && <EntryFields type={type} timing={record?.timing ?? timing} record={record} stake={entryStake}/>}
         {kind === 'start' && <>
+          <p className="muted">Entrada {usd(currentStake)} por partida</p>
           <Amount name="opening" label="Saldo de apertura en PokerStars (USD)" initial={Math.max(0, balance) / 100}/>
           <p className="muted">Si el saldo difiere de la banca, la diferencia se registra como ajuste al cerrar la sesión.</p>
         </>}
@@ -178,6 +185,7 @@ export function LedgerDialog({ dialog, ledger, balance, busy, stale, apply, dism
         {kind === 'delete' && <p>Este registro se quitará del historial y se recalculará la banca.</p>}
         {settings && <>
           <div className="fields">
+            <Amount name="stake" label="Stake actual (USD)" initial={currentStake / 100} min={0.01} help="Se aplica al iniciar la próxima sesión."/>
             <Amount name="start" label="Banca inicial (USD)" initial={ledger.start / 100} min={0.01}/>
             <Amount name="limit" label="Límite de pérdida (USD)" initial={ledger.limit / 100} min={0.01}/>
           </div>
@@ -202,7 +210,7 @@ export function LedgerDialog({ dialog, ledger, balance, busy, stale, apply, dism
       </div>
       {Boolean(ledger.legacy?.records.length) && <>
         <p className="muted">GGPoker · {usd(LEGACY_STAKE)} por entrada · {ledger.legacy.records.length} {ledger.legacy.records.length === 1 ? 'registro' : 'registros'}</p>
-        <button disabled={blocked} onClick={() => exportCsv(ledger.legacy, LEGACY_STAKE, 'ggpoker')}>Exportar historial de GGPoker</button>
+        <button disabled={blocked} onClick={() => exportCsv(ledger.legacy, 'ggpoker')}>Exportar historial de GGPoker</button>
       </>}
     </div>}
   </dialog>;

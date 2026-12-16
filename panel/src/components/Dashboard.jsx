@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import * as m from 'motion/react-m';
-import { STAKE, localDate, summarize } from '../../../shared/ledger.js';
+import { localDate, stakeOf, summarize } from '../../../shared/ledger.js';
 import { dateTime, duration, fmt, signed, usd } from '../lib/format.js';
 import { download, exportCsv } from '../lib/exports.js';
 import { History } from './History.jsx';
@@ -9,10 +9,10 @@ import { LedgerDialog } from './LedgerDialog.jsx';
 
 const PerformanceChart = lazy(() => import('./PerformanceChart.jsx'));
 
-function Stats({ summary }) {
+function Stats({ summary, stake }) {
   const { balance, play, bonuses, seconds, fees, games } = summary;
   const cards = [
-    ['Banca actual', usd(balance), Math.max(0, Math.floor(balance / STAKE)) + ' entradas de ' + usd(STAKE), balance < 0 ? 'negative' : 'positive'],
+    ['Banca actual', usd(balance), Math.max(0, Math.floor(balance / stake)) + ' entradas de ' + usd(stake), balance < 0 ? 'negative' : 'positive'],
     ['Resultado neto', signed(play + bonuses), 'Incluye ' + usd(bonuses) + ' en bonos', play + bonuses < 0 ? 'negative' : ''],
     ['ROI de juego', fees ? fmt.format(100 * play / fees) + '%' : '—', 'Premios menos entradas, sin bonos', play < 0 ? 'negative' : ''],
     ['Partidas', games.toLocaleString('es-AR'), duration(seconds) + ' de juego', '']
@@ -46,10 +46,11 @@ function Risk({ summary, limit }) {
 
 export function Dashboard({ ledger, save, busy, stale, refresh }) {
   const { start, records } = ledger;
+  const stake = stakeOf(ledger);
   const summary = useMemo(() => summarize({ start, records }), [start, records]);
   const [dialog, open] = useState(null);
   const [notice, setNotice] = useState('');
-  const onExport = useCallback(() => exportCsv(ledger, STAKE, 'pokerstars'), [ledger]);
+  const onExport = useCallback(() => exportCsv(ledger, 'pokerstars'), [ledger]);
 
   async function apply(next, message) {
     await save(next);
@@ -59,7 +60,7 @@ export function Dashboard({ ledger, save, busy, stale, refresh }) {
 
   return <m.main className="dashboard" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
     <div className="page-heading">
-      <div><h1>Mi banca</h1><p>PokerStars · Spin &amp; Go · {usd(STAKE)}</p></div>
+      <div><h1>Mi banca</h1><p>PokerStars · Spin &amp; Go · {usd(stake)}</p></div>
       <div className="actions">
         <button disabled={busy} onClick={() => open({ kind: 'settings' })}>Configuración</button>
         {!ledger.active && <button className="primary" disabled={busy || stale} onClick={() => open({ kind: 'start' })}>Iniciar sesión</button>}
@@ -73,7 +74,7 @@ export function Dashboard({ ledger, save, busy, stale, refresh }) {
     {ledger.active && <m.section className="surface active-session" aria-labelledby="active-title" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <div>
         <h2 id="active-title">Sesión en curso</h2>
-        <p className="muted">Apertura {usd(ledger.active.opening)} · {dateTime.format(ledger.active.startedAt)}</p>
+        <p className="muted">Entrada {usd(stakeOf(ledger.active))} · Apertura {usd(ledger.active.opening)} · {dateTime.format(ledger.active.startedAt)}</p>
       </div>
       <SessionClock key={ledger.active.startedAt} startedAt={ledger.active.startedAt} />
       <div className="actions">
@@ -83,7 +84,7 @@ export function Dashboard({ ledger, save, busy, stale, refresh }) {
         <button className="quiet" disabled={busy || stale} onClick={() => open({ kind: 'discard' })}>Descartar</button>
       </div>
     </m.section>}
-    <Stats summary={summary} />
+    <Stats summary={summary} stake={stake} />
     <div className="analysis-grid">
       <Suspense fallback={<section className="surface chart-panel"><h2>Evolución</h2><p className="chart-slot empty" role="status">Cargando gráfico…</p></section>}>
         <PerformanceChart summary={summary} />

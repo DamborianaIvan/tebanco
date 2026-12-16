@@ -1,4 +1,4 @@
-import { bonus, categories, cost, gameNet, localDate, sessionSeconds, summarize } from '../../../shared/ledger.js';
+import { LEGACY_STAKE, STAKE, bonus, categories, cost, gameNet, localDate, sessionSeconds, stakeOf, summarize } from '../../../shared/ledger.js';
 import { dateTime } from './format.js';
 
 export function download(name, content, type) {
@@ -13,13 +13,15 @@ export function download(name, content, type) {
 }
 const decimal = n => (n / 100).toFixed(2).replace('.', ',');
 const csvCell = value => '"' + String(value).replaceAll('"', '""') + '"';
-export function exportCsv(data, stake, room) {
+export function exportCsv(data, room) {
   const columns = ['Fecha', 'Tipo', 'Partidas', 'Minutos', 'Buy-in USD', 'Entradas USD', 'Premios USD', 'Bonos USD', 'Resultado de juego USD', 'Movimiento de banca USD', 'Banca USD', 'Notas', 'Inicio', 'Fin', 'Duración (segundos)', 'Apertura USD', 'Cierre USD', 'Depósitos netos de sesión USD', 'Ajuste de apertura USD'];
-  const summary = summarize(data, stake);
+  const summary = summarize(data);
+  const defaultStake = data.version === 1 ? LEGACY_STAKE : STAKE;
   const rows = summary.ordered.map((r, i) => {
     const session = r.type === 'session';
     const notes = /^\s*[=+@\-\t\r\n]/.test(r.notes) ? "'" + r.notes : r.notes;
     const t = r.timing;
+    const stake = stakeOf(r, defaultStake);
     return [r.date, categories[r.type], session ? r.games : '', session ? (sessionSeconds(r) / 60).toFixed(2).replace('.', ',') : '', session ? decimal(stake) : '',
       decimal(cost(r, stake)), session ? decimal(r.prizes) : '', decimal(bonus(r)), decimal(gameNet(r, stake)),
       decimal(summary.balances[i + 1] - summary.balances[i]), decimal(summary.balances[i + 1]), notes,

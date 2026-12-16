@@ -1,6 +1,6 @@
 # Tebanco
 
-Panel personal para registrar sesiones de Spin & Go de PokerStars de USD 0,50, movimientos y bonos. Conserva la banca inicial de USD 20, el límite de pérdida configurable, el cronómetro de la sesión, el archivo histórico de GGPoker y las exportaciones JSON y CSV.
+Panel personal para registrar sesiones de Spin & Go de PokerStars, movimientos y bonos. Incluye un stake configurable desde USD 0,01, con USD 0,50 como valor inicial. Conserva la banca inicial de USD 20, el límite de pérdida configurable, el cronómetro de la sesión, el archivo histórico de GGPoker y las exportaciones JSON y CSV.
 
 | Carpeta | Contenido |
 | --- | --- |
@@ -45,6 +45,7 @@ Para incluir la integración con MongoDB, definí `TEST_MONGODB_URI` hacia una i
 
 ## Diseño del panel
 
+- El stake se cambia en Configuración. Cada sesión conserva el valor con el que se inició. Para una sesión anterior cargada a mano, podés indicar el stake que jugaste.
 - El historial se pagina en bloques de 15 registros. Los indicadores se calculan sobre el historial completo.
 - Los gráficos se cargan al entrar y ofrecen dos vistas, saldo de banca y resultado por sesión.
 - El cronómetro de la sesión activa se actualiza en su propio componente. Las transiciones respetan la preferencia de movimiento reducido del dispositivo.

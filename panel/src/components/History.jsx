@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { bonus, categories, cost, delta, sessionSeconds } from '../../../shared/ledger.js';
+import { bonus, categories, cost, delta, sessionSeconds, stakeOf } from '../../../shared/ledger.js';
 import { dateTime, displayDate, duration, signed, usd } from '../lib/format.js';
 
 const pageSize = 15;
@@ -47,7 +47,7 @@ export const History = memo(function History({ summary, busy, open, onExport }) 
                 </td>
                 <td>{session ? record.games : '—'}</td>
                 <td>{session ? duration(sessionSeconds(record)) : '—'}</td>
-                <td>{session ? usd(cost(record)) : '—'}</td>
+                <td>{session ? <>{usd(cost(record))}<small className="record-details">{usd(stakeOf(record))} por partida</small></> : '—'}</td>
                 <td>{session ? usd(record.prizes) : '—'}</td>
                 <td>{session || record.type === 'bonus' ? usd(bonus(record)) : '—'}</td>
                 <td className={total < 0 ? 'negative' : total > 0 ? 'positive' : ''}>{signed(total)}</td>

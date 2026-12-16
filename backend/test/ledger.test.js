@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../src/app.js';
 import { createLedgerStore } from '../src/ledger-store.js';
-import { calculatedPrizes, cleanLedger, defaults, localDate, summarize, upgrade, valid, validLegacy } from '../../shared/ledger.js';
+import { calculatedPrizes, cleanLedger, defaults, localDate, stakeOf, summarize, upgrade, valid, validLegacy } from '../../shared/ledger.js';
 
 const legacy = {
   version: 1, start: 1_000, limit: 500,
@@ -35,6 +35,31 @@ test('conserva centavos, fecha argentina y cálculo de una sesión cronometrada'
   assert.equal(summarize(closed).play, -50);
   assert.equal(valid({ ...closed, records: [{ ...session, prizes: 1 }] }), false);
   assert.equal(valid({ ...closed, records: [session, session] }), false);
+});
+
+test('conserva el stake de cada sesión al cambiar el stake actual', () => {
+  const higherStake = {
+    ...session, id: 'ps-2', stake: 100,
+    prizes: calculatedPrizes(timing, session.games, session.bonuses, 100)
+  };
+  const manual = {
+    id: 'ps-3', type: 'session', date: session.date, notes: '',
+    stake: 25, games: 4, prizes: 150, bonuses: 0, minutes: 30
+  };
+  const updated = { ...ledger, stake: 200, active: { ...active, stake: 100 }, records: [session, higherStake, manual] };
+
+  assert.ok(valid(updated));
+  assert.deepEqual(cleanLedger(updated), updated);
+  assert.equal(stakeOf(updated), 200);
+  assert.equal(stakeOf(updated.active), 100);
+  assert.equal(stakeOf(active), 50);
+  assert.equal(higherStake.prizes, 950);
+  assert.equal(summarize(updated).fees, 1600);
+  assert.equal(summarize(updated).play, -50);
+  assert.equal(summarize(legacy).fees, 100);
+  assert.equal(valid({ ...updated, stake: 0 }), false);
+  assert.equal(valid({ ...updated, active: { ...active, stake: 1.5 } }), false);
+  assert.equal(valid({ ...updated, records: [{ ...higherStake, stake: 50 }] }), false);
 });
 
 const config = {
