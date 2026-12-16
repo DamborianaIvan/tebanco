@@ -1,0 +1,34 @@
+name: QA
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+    env:
+      TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Esperar a MongoDB
+        env:
+          MONGO_CONTAINER: ${{ job.services.mongo.id }}
+        run: |
+          for attempt in {1..30}; do
+            if docker exec "$MONGO_CONTAINER" mongosh --quiet --eval 'quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "$MONGO_CONTAINER"
+          exit 1
+      - run: npm test
+      - run: npm run build
